@@ -1,0 +1,48 @@
+HOW TO TEST WITH MULTIPLE USERS
+================================
+
+You CANNOT use MetaMask in regular Incognito mode.
+
+METHOD 1: CREATE NEW METAMASK ACCOUNTS (RECOMMENDED)
+-----------------------------------------------------
+
+1. Open MetaMask (main window)
+2. Click the account icon (top right circle)
+3. Click "Create Account"
+4. Name it "Voter 2"
+5. Click Create
+6. Done! Now you can switch between accounts
+
+TO SWITCH ACCOUNTS:
+- Click the account icon
+- Select different account
+- Refresh the page if needed
+
+METHOD 2: USE DIFFERENT BROWSERS
+----------------------------------
+
+Browser A: Chrome with MetaMask = Account 1
+Browser B: Firefox with MetaMask = Account 2
+Browser C: Brave = Account 3 (has built-in wallet)
+
+METHOD 3: IMPORT GANACHE ACCOUNTS
+----------------------------------
+
+1. Open Ganache
+2. Click the key icon next to any account
+3. Copy the Private Key
+4. In MetaMask:
+   - Click Import Account
+   - Paste the Private Key
+   - Click Import
+5. You get 10 test accounts instantly!
+
+QUICK TEST STEPS:
+------------------
+
+1. MetaMask -> Account icon -> Create Account -> Name it "Voter 2"
+2. Switch to "Voter 2" -> Copy the address
+3. Switch back to Account 1 (Manager) -> Admin tab -> Add "Voter 2" as candidate
+4. Account 1 votes for a candidate
+5. Switch to "Voter 2" -> Vote for a different candidate
+6. Try voting again as Account 1 -> Shows "Already Voted!"

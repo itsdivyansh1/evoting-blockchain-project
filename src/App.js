@@ -1,7 +1,7 @@
 import { ethers } from "ethers";
+import { Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Modal, Spinner } from "react-bootstrap";
-import { Copy, Check } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -15,8 +15,42 @@ import {
 import "./App.css";
 import ABI from "./artifacts/contracts/BlockchainVoting.sol/BlockchainVoting.json";
 
-const DEFAULT_CONTRACT_ADDRESS = "0xb2dFa82Afd8e21a338893fF0D1986a3f558eFD65"; // SET YOUR DEPLOYED CONTRACT ADDRESS HERE
+const DEFAULT_CONTRACT_ADDRESS = "0xbDFc8Fe2e3F10FF0C469fcEac56FA45eC2B1c0A2"; // SET YOUR DEPLOYED CONTRACT ADDRESS HERE
 const COLORS = ["#4318FF", "#6AD2FF", "#2D3E8B", "#EFF4FB", "#A3AED0"];
+
+const GANACHE_CHAIN_ID = "0x539"; // 1337 in hex - Ganache default
+const GANACHE_PARAMS = {
+  chainId: GANACHE_CHAIN_ID,
+  chainName: "Ganache Local",
+  nativeCurrency: {
+    name: "Ethereum",
+    symbol: "ETH",
+    decimals: 18,
+  },
+  rpcUrls: ["http://127.0.0.1:7545"],
+  blockExplorerUrls: [],
+};
+
+const switchToGanache = async () => {
+  if (!window.ethereum) return;
+  try {
+    await window.ethereum.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: GANACHE_CHAIN_ID }],
+    });
+  } catch (switchError) {
+    if (switchError.code === 4902) {
+      try {
+        await window.ethereum.request({
+          method: "wallet_addEthereumChain",
+          params: [GANACHE_PARAMS],
+        });
+      } catch (addError) {
+        console.error("Failed to add Ganache network:", addError);
+      }
+    }
+  }
+};
 
 function App() {
   const [account, setAccount] = useState("");
@@ -100,10 +134,6 @@ function App() {
       } catch (e) {
         console.error(e);
         let errorMsg = "Could not retrieve contract data.";
-        if (e.code === "CALL_EXCEPTION") {
-          errorMsg =
-            "Cannot connect to contract. Make sure:\n1. Contract is deployed on this network\n2. Contract address is correct\n3. You are on the correct network (Ganache)";
-        }
         notify("Data Fetch Error", errorMsg, "error");
       }
     },
@@ -113,6 +143,7 @@ function App() {
   const connectWallet = useCallback(async () => {
     try {
       setLoading(true);
+      await switchToGanache();
       const accounts = await window.ethereum.request({
         method: "eth_requestAccounts",
       });
@@ -149,7 +180,12 @@ function App() {
       window.ethereum.on("chainChanged", () => window.location.reload());
       window.ethereum
         .request({ method: "eth_accounts" })
-        .then((accs) => accs[0] && connectWallet());
+        .then(async (accs) => {
+          if (accs[0]) {
+            await switchToGanache();
+            connectWallet();
+          }
+        });
     }
   }, [connectWallet]);
 
@@ -159,7 +195,7 @@ function App() {
     }
   }, [contractAddress, contract, account, fetchData]);
 
-  const handleAction = async (method, args, msg) => {
+  const handleAction = async (method, args, msg, formReset) => {
     if (!contract)
       return notify(
         "Auth Required",
@@ -170,32 +206,52 @@ function App() {
       setLoading(true);
       const tx = await contract[method](...args);
       await tx.wait();
+      if (formReset) formReset.reset();
       notify("Success", msg, "success");
       fetchData(contract);
     } catch (e) {
       console.error(e);
-      
+
       const errorMessage = e.message || e.reason || "";
       const errorData = JSON.stringify(e.data) || "";
-      
+
       let errorMsg = "Transaction failed.";
-      
-      if (errorMessage.includes("AlreadyVoted") || errorData.includes("AlreadyVoted")) {
+
+      if (
+        errorMessage.includes("AlreadyVoted") ||
+        errorData.includes("AlreadyVoted")
+      ) {
         errorMsg = "Already Voted! Each wallet can only vote once.";
-      } else if (errorMessage.includes("CandidateCannotVoteForSelf") || errorData.includes("CandidateCannotVoteForSelf")) {
+      } else if (
+        errorMessage.includes("CandidateCannotVoteForSelf") ||
+        errorData.includes("CandidateCannotVoteForSelf")
+      ) {
         errorMsg = "You cannot vote for yourself!";
-      } else if (errorMessage.includes("CandidateAlreadyExists") || errorData.includes("CandidateAlreadyExists")) {
+      } else if (
+        errorMessage.includes("CandidateAlreadyExists") ||
+        errorData.includes("CandidateAlreadyExists")
+      ) {
         errorMsg = "This candidate is already registered.";
-      } else if (errorMessage.includes("CandidateDoesNotExist") || errorData.includes("CandidateDoesNotExist")) {
+      } else if (
+        errorMessage.includes("CandidateDoesNotExist") ||
+        errorData.includes("CandidateDoesNotExist")
+      ) {
         errorMsg = "Candidate does not exist.";
-      } else if (errorMessage.includes("Candidate") || errorData.includes("Candidate")) {
-        errorMsg = "Need at least 2 candidates before voting. Ask admin to add candidates.";
-      } else if (errorMessage.includes("manager") || errorMessage.includes("Manager")) {
+      } else if (
+        errorMessage.includes("Candidate") ||
+        errorData.includes("Candidate")
+      ) {
+        errorMsg =
+          "Need at least 2 candidates before voting. Ask admin to add candidates.";
+      } else if (
+        errorMessage.includes("manager") ||
+        errorMessage.includes("Manager")
+      ) {
         errorMsg = "Only the contract manager can perform this action.";
       } else if (e.reason) {
         errorMsg = e.reason;
       }
-      
+
       notify("Transaction Failed", errorMsg, "error");
     } finally {
       setLoading(false);
@@ -370,28 +426,40 @@ function App() {
                               padding: "4px",
                               verticalAlign: "middle",
                               marginLeft: "6px",
-                              color: copied === `name-${i}` ? "#22c55e" : "#A3AED0",
+                              color:
+                                copied === `name-${i}` ? "#22c55e" : "#A3AED0",
                             }}
                             title="Copy name"
                           >
-                            {copied === `name-${i}` ? <Check size={14} /> : <Copy size={14} />}
+                            {copied === `name-${i}` ? (
+                              <Check size={14} />
+                            ) : (
+                              <Copy size={14} />
+                            )}
                           </button>
                         </td>
                         <td style={{ color: "#A3AED0", fontSize: "12px" }}>
                           {c.address.slice(0, 10)}...
                           <button
-                            onClick={() => copyToClipboard(c.address, `addr-${i}`)}
+                            onClick={() =>
+                              copyToClipboard(c.address, `addr-${i}`)
+                            }
                             style={{
                               background: "none",
                               border: "none",
                               cursor: "pointer",
                               padding: "4px",
                               verticalAlign: "middle",
-                              color: copied === `addr-${i}` ? "#22c55e" : "#A3AED0",
+                              color:
+                                copied === `addr-${i}` ? "#22c55e" : "#A3AED0",
                             }}
                             title="Copy address"
                           >
-                            {copied === `addr-${i}` ? <Check size={14} /> : <Copy size={14} />}
+                            {copied === `addr-${i}` ? (
+                              <Check size={14} />
+                            ) : (
+                              <Copy size={14} />
+                            )}
                           </button>
                         </td>
                         <td>
@@ -410,6 +478,7 @@ function App() {
           <div className="form-section">
             <div className="card-title">Cast Your Ballot</div>
             <form
+              id="vote-form"
               onSubmit={(e) => {
                 e.preventDefault();
                 const f = e.target.elements;
@@ -417,19 +486,37 @@ function App() {
                   "setVote",
                   [Date.now(), f.vname.value, account, f.caddr.value],
                   "Your vote has been recorded on the blockchain.",
+                  e.target,
                 );
               }}
             >
               <div className="field">
                 <label>Full Name</label>
-                <input name="vname" type="text" required placeholder="Enter your full name" />
+                <input
+                  name="vname"
+                  type="text"
+                  required
+                  placeholder="Enter your full name"
+                />
               </div>
               <div className="field">
                 <label>Candidate Address</label>
-                <input name="caddr" type="text" required placeholder="Enter candidate's wallet address" />
+                <input
+                  name="caddr"
+                  type="text"
+                  required
+                  placeholder="Enter candidate's wallet address"
+                />
               </div>
               <div className="info-box">
-                <small>Your wallet address: <strong>{account ? `${account.slice(0, 6)}...${account.slice(-4)}` : "Not connected"}</strong></small>
+                <small>
+                  Your wallet address:{" "}
+                  <strong>
+                    {account
+                      ? `${account.slice(0, 6)}...${account.slice(-4)}`
+                      : "Not connected"}
+                  </strong>
+                </small>
               </div>
               <button
                 className="primary-button"
@@ -457,6 +544,7 @@ function App() {
             <div className="form-section">
               <div className="card-title">New Proposal</div>
               <form
+                id="proposal-form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = e.target.elements;
@@ -464,6 +552,7 @@ function App() {
                     "requestForNextVoting",
                     [f.paddr.value, f.pname.value],
                     "Candidate proposal submitted for audit.",
+                    e.target,
                   );
                 }}
               >
@@ -499,7 +588,9 @@ function App() {
                       <td>
                         {p.name}
                         <button
-                          onClick={() => copyToClipboard(p.name, `prop-name-${i}`)}
+                          onClick={() =>
+                            copyToClipboard(p.name, `prop-name-${i}`)
+                          }
                           style={{
                             background: "none",
                             border: "none",
@@ -507,28 +598,47 @@ function App() {
                             padding: "4px",
                             verticalAlign: "middle",
                             marginLeft: "6px",
-                            color: copied === `prop-name-${i}` ? "#22c55e" : "#A3AED0",
+                            color:
+                              copied === `prop-name-${i}`
+                                ? "#22c55e"
+                                : "#A3AED0",
                           }}
                           title="Copy name"
                         >
-                          {copied === `prop-name-${i}` ? <Check size={14} /> : <Copy size={14} />}
+                          {copied === `prop-name-${i}` ? (
+                            <Check size={14} />
+                          ) : (
+                            <Copy size={14} />
+                          )}
                         </button>
                       </td>
                       <td style={{ color: "#A3AED0", fontSize: "12px" }}>
                         {p.candidateAddress.slice(0, 10)}...
                         <button
-                          onClick={() => copyToClipboard(p.candidateAddress, `prop-addr-${i}`)}
+                          onClick={() =>
+                            copyToClipboard(
+                              p.candidateAddress,
+                              `prop-addr-${i}`,
+                            )
+                          }
                           style={{
                             background: "none",
                             border: "none",
                             cursor: "pointer",
                             padding: "4px",
                             verticalAlign: "middle",
-                            color: copied === `prop-addr-${i}` ? "#22c55e" : "#A3AED0",
+                            color:
+                              copied === `prop-addr-${i}`
+                                ? "#22c55e"
+                                : "#A3AED0",
                           }}
                           title="Copy address"
                         >
-                          {copied === `prop-addr-${i}` ? <Check size={14} /> : <Copy size={14} />}
+                          {copied === `prop-addr-${i}` ? (
+                            <Check size={14} />
+                          ) : (
+                            <Copy size={14} />
+                          )}
                         </button>
                       </td>
                     </tr>
@@ -550,6 +660,7 @@ function App() {
             <div className="form-section">
               <div className="card-title">Register Candidate</div>
               <form
+                id="candidate-form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = e.target.elements;
@@ -557,6 +668,7 @@ function App() {
                     "setCandidate",
                     [f.addr.value, f.name.value],
                     "Candidate has been officially registered.",
+                    e.target,
                   );
                 }}
               >
@@ -592,7 +704,9 @@ function App() {
                       <td>
                         {v.name}
                         <button
-                          onClick={() => copyToClipboard(v.name, `voter-name-${i}`)}
+                          onClick={() =>
+                            copyToClipboard(v.name, `voter-name-${i}`)
+                          }
                           style={{
                             background: "none",
                             border: "none",
@@ -600,28 +714,47 @@ function App() {
                             padding: "4px",
                             verticalAlign: "middle",
                             marginLeft: "6px",
-                            color: copied === `voter-name-${i}` ? "#22c55e" : "#A3AED0",
+                            color:
+                              copied === `voter-name-${i}`
+                                ? "#22c55e"
+                                : "#A3AED0",
                           }}
                           title="Copy name"
                         >
-                          {copied === `voter-name-${i}` ? <Check size={14} /> : <Copy size={14} />}
+                          {copied === `voter-name-${i}` ? (
+                            <Check size={14} />
+                          ) : (
+                            <Copy size={14} />
+                          )}
                         </button>
                       </td>
                       <td style={{ color: "#A3AED0", fontSize: "12px" }}>
                         {v.candidateAddress.slice(0, 10)}...
                         <button
-                          onClick={() => copyToClipboard(v.candidateAddress, `voter-addr-${i}`)}
+                          onClick={() =>
+                            copyToClipboard(
+                              v.candidateAddress,
+                              `voter-addr-${i}`,
+                            )
+                          }
                           style={{
                             background: "none",
                             border: "none",
                             cursor: "pointer",
                             padding: "4px",
                             verticalAlign: "middle",
-                            color: copied === `voter-addr-${i}` ? "#22c55e" : "#A3AED0",
+                            color:
+                              copied === `voter-addr-${i}`
+                                ? "#22c55e"
+                                : "#A3AED0",
                           }}
                           title="Copy address"
                         >
-                          {copied === `voter-addr-${i}` ? <Check size={14} /> : <Copy size={14} />}
+                          {copied === `voter-addr-${i}` ? (
+                            <Check size={14} />
+                          ) : (
+                            <Copy size={14} />
+                          )}
                         </button>
                       </td>
                     </tr>
